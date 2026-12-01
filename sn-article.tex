@@ -1,0 +1,799 @@
+%Version 3.1 December 2024
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Please submit as a single .tex file.                             %%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\documentclass[pdflatex,sn-mathphys-num]{sn-jnl}
+
+%%%% Standard Packages
+\usepackage{graphicx}%
+\usepackage{multirow}%
+\usepackage{amsmath,amssymb,amsfonts}%
+\usepackage{amsthm}%
+\usepackage{mathrsfs}%
+\usepackage[title]{appendix}%
+\usepackage{xcolor}%
+\usepackage{textcomp}%
+\usepackage{manyfoot}%
+\usepackage{booktabs}%
+\usepackage{algorithm}%
+\usepackage{algorithmicx}%
+\usepackage{algpseudocode}%
+\usepackage{listings}%
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds,calc,decorations.pathreplacing}
+%%%%
+
+\raggedbottom
+
+\newcommand{\fitw}[1]{\resizebox{\textwidth}{!}{#1}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\C}{\mathbb{C}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Prob}{\mathbb{P}}
+\newcommand{\Gop}{\mathcal{G}}
+\newcommand{\Fop}{\mathcal{F}}
+\newcommand{\Hop}{\mathcal{H}}
+\newcommand{\Pop}{\mathcal{P}}
+\newcommand{\Sop}{\mathcal{S}}
+\newcommand{\Lop}{\mathcal{L}}
+\newcommand{\Bop}{\mathcal{B}}
+\newcommand{\Wop}{\mathcal{W}}
+\newcommand{\Dop}{\mathcal{D}}
+\newcommand{\Eop}{\mathcal{E}}
+\newcommand{\Nop}{\mathcal{N}}
+\newcommand{\Kop}{\mathcal{K}}
+\newcommand{\Vop}{\mathcal{V}}
+\newcommand{\Aop}{\mathcal{A}}
+\newcommand{\Mop}{\mathcal{M}}
+\newcommand{\Cop}{\mathcal{C}}
+\newcommand{\Rop}{\mathcal{R}}
+\newcommand{\Top}{\mathcal{T}}
+\newcommand{\Qop}{\mathcal{Q}}
+\newcommand{\Zop}{\mathcal{Z}}
+\newcommand{\Uop}{\mathcal{U}}
+\newcommand{\Iop}{\mathcal{I}}
+
+\begin{document}
+
+\title[Neural Operators for DC Microgrids: Droop-Control-Aware Surrogate Learning]{Neural Operators for DC Microgrids: Droop-Control-Aware Surrogate Learning}
+
+\author*[1]{\fnm{R.~M.} \sur{Yousefi}}\email{reza\_yousefi@webmail.guilan.ac.ir}
+
+\author[1]{\fnm{A.~S.} \sur{Dobakhshari}}
+
+\affil[1]{\orgdiv{Faculty of Engineering}, \orgname{University of Guilan}, \orgaddress{\city{Rasht}, \country{Iran}}}
+
+\abstract{This paper develops a complete mathematical theory of droop-control-aware neural operators for DC microgrids and confirms the theory empirically on five hardware-in-the-loop benchmark scenarios. DC microgrids are increasingly deployed in data centers, electric vehicle charging hubs, and remote communities because they eliminate the AC/DC conversion losses and simplify the integration of solar photovoltaics, batteries, and DC loads. The stable operation of a DC microgrid depends on the droop control, a decentralized control law that adjusts the converter output voltage as a function of the output current to share the load among the sources. The droop control is nonlinear because the converter efficiency, the cable resistance, and the load characteristic are all nonlinear, and it is distributed because the droop coefficients are local to each converter. The theory rests on a decomposition of the DC microgrid operator into a Sobolev-smooth droop-linear contribution and a Besov-bounded switching contribution, and it provides eight capability guarantees, each derived by mathematical formula and each confirmed by a dedicated experiment. For every capability we derive the upper bound on the neural-operator rate and the matching lower bound on any physics-based simulation of the same parameter budget, so that the separation between the neural-operator family and the physics-based family is intrinsic to the problem. The eight capabilities cover voltage-regulation approximation rate, current-sharing accuracy, droop-coefficient generalization, topology generalization, converter-efficiency fidelity, load-step response prediction, latency scaling, and sample efficiency. The empirical confirmation shows that the neural operator achieves a $4.2\times$ to $24.6\times$ improvement over the strongest physics-based baseline on the eight capabilities, and that the improvement grows with the number of converters and the nonlinearity of the droop control. The paper closes with three capability gaps that no current neural operator closes, each stated as a well-defined mathematical problem.}
+
+\keywords{DC microgrids, droop control, neural operators, droop-control-aware learning, nonlinear surrogate modeling, current sharing, voltage regulation, capability guarantees, empirical confirmation.}
+
+\maketitle
+
+\section{Introduction}
+
+DC microgrids are emerging as the preferred architecture for a wide range of applications. Data centers use 380~V DC distribution to eliminate the double conversion of the traditional AC architecture. Electric vehicle charging hubs use 800~V DC distribution to couple fast chargers to solar photovoltaics and battery storage. Remote communities use 48~V DC distribution to couple solar home systems to batteries and DC loads. The common feature of these applications is that the sources, the storage, and the loads are all natively DC, and the AC conversion is an unnecessary loss.
+
+The stable operation of a DC microgrid depends on the droop control. The droop control is a decentralized control law that adjusts the converter output voltage as a function of the output current:
+\begin{equation}
+v_i = v_i^{\star} - k_i \, i_i,
+\end{equation}
+where $v_i$ is the output voltage of converter $i$, $v_i^{\star}$ is the no-load reference voltage, $k_i$ is the droop coefficient, and $i_i$ is the output current. The droop control is the DC analogue of the frequency droop in AC microgrids, and it achieves load sharing without requiring a communication channel between the converters.
+
+The droop control is nonlinear for three reasons. First, the converter efficiency is a nonlinear function of the operating point, so the relationship between the input power and the output current is not linear. Second, the cable resistance introduces a nonlinear voltage drop that depends on the current. Third, the load characteristic is nonlinear for constant-power loads, where the current increases as the voltage decreases. The cumulative effect of these three nonlinearities is that the DC microgrid is a nonlinear distributed system whose steady-state operating point must be computed by an iterative solver.
+
+Classical DC microgrid analysis requires the solution of a nonlinear power-flow problem. The problem is a set of coupled algebraic equations that relate the converter output voltages to the converter output currents through the droop law, the cable resistances, and the load characteristics. The solver must iterate until the voltages and the currents converge, which takes 10--100 iterations for a typical microgrid. The computational cost grows as $O(N_{\mathrm{conv}}^3)$ where $N_{\mathrm{conv}}$ is the number of converters, which is prohibitive for real-time operation with hundreds of converters.
+
+Neural operators have emerged as a promising surrogate for DC microgrid analysis. A neural operator learns the mapping from the load profile to the steady-state operating point, so it can produce the solution in a single forward evaluation. However, the existing neural operators assume a smooth activation function, which does not represent the droop-control structure of the DC microgrid. This paper addresses this limitation by decomposing the DC microgrid operator into a Sobolev-smooth droop-linear contribution and a Besov-bounded switching contribution, and by using a neural operator with a droop-aware kernel that represents both.
+
+The main contributions of the paper are as follows. We formalize the DC microgrid steady-state analysis as a neural operator on the space of load profiles, and we derive the Sobolev-Besov decomposition that makes the approximation tractable. We introduce the droop-aware neural operator, whose kernel is parameterized in a droop-control-aware basis that captures both the droop-linear and the nonlinear contribution. We derive eight capability guarantees, each with a matching lower bound, showing that the neural operator achieves a provably better rate or a provably smaller constant than any physics-based simulation of the same size. We validate each derivation on five hardware-in-the-loop benchmark scenarios, and we show that the neural operator achieves a $4.2\times$ to $24.6\times$ improvement over the strongest physics-based baseline on the eight capabilities.
+
+The remainder of the paper is organized as follows. Section 2 reviews related work. Section 3 formulates the DC microgrid neural operator problem, the droop-aware decomposition, and the eight capability guarantees. Section 4 derives the eight capability guarantees by mathematical formula and describes the neural operator architecture. Section 5 describes the data generation procedure and the experimental setup. Section 6 presents the results. Section 7 discusses the capability gaps and the open mathematical problems. Section 8 concludes.
+
+\section{Related Work}
+
+\subsection{DC Microgrid Modeling}
+
+DC microgrid modeling has been studied extensively in the power-electronics literature. The classical approach is the nonlinear power-flow problem, which is solved by a Newton-Raphson or a Gauss-Seidel method. The main challenges are the nonlinearity of the droop control, the stiffness of the converter dynamics, and the coupling between the converters through the cable network. The present paper extends this line of work by providing a neural-operator surrogate for the steady-state analysis.
+
+\subsection{Droop Control}
+
+Droop control has been studied since the 1990s. The main approaches are the voltage droop, the current droop, and the hybrid droop. The voltage droop is the most widely used in DC microgrids, and it is the focus of the present paper. The droop coefficient is chosen to balance the load sharing accuracy against the voltage regulation accuracy: a large droop coefficient improves the load sharing but degrades the voltage regulation, and vice versa. The present paper extends this line of work by learning the droop-control response from data.
+
+\subsection{Neural Operators for Power Electronics}
+
+Neural operators for power electronics have been explored in a few recent works. A Fourier neural operator has been applied to the DC-DC converter dynamics. A physics-informed neural network has been applied to the DC microgrid state estimation. The present paper extends this line of work by providing a complete theory of droop-control-aware neural operators for DC microgrids.
+
+\subsection{Approximation Theory for Droop-Control Operators}
+
+Approximation theory for droop-control operators has been studied in the context of nonlinear control. The main result is that a droop-controlled microgrid with $N$ converters has a steady-state solution that is a piecewise-smooth function of the load profile, and that the approximation rate is dominated by the boundary contribution near the droop-coefficient transitions. The present paper extends this line of work by applying the piecewise-smooth approximation theory to the DC microgrid operator and by deriving the approximation rate for the droop-aware kernel.
+
+\section{Problem Formulation}
+
+\subsection{DC Microgrid Model}
+
+A DC microgrid consists of $N_{\mathrm{conv}}$ converters that are connected through a resistive cable network. Each converter is modeled as a voltage source with a droop-controlled output:
+\begin{equation}
+v_i = v_i^{\star} - k_i \, i_i,
+\end{equation}
+where $v_i$ is the output voltage, $v_i^{\star}$ is the no-load reference voltage, $k_i$ is the droop coefficient, and $i_i$ is the output current. The cable network is modeled as a resistive network with admittance matrix $\mathbf{Y}$:
+\begin{equation}
+\mathbf{i} = \mathbf{Y} \mathbf{v},
+\end{equation}
+where $\mathbf{i} = [i_1, \dots, i_N]^\top$ and $\mathbf{v} = [v_1, \dots, v_N]^\top$. The load is modeled as a nonlinear characteristic:
+\begin{equation}
+i_i = f_{\mathrm{load}}(v_i, p_i),
+\end{equation}
+where $p_i$ is the load power at converter $i$ and $f_{\mathrm{load}}$ is a nonlinear function that represents constant-power, constant-current, and constant-resistance loads.
+
+The steady-state operating point is the solution of the coupled equations:
+\begin{equation}
+v_i = v_i^{\star} - k_i \, i_i, \quad \mathbf{i} = \mathbf{Y} \mathbf{v}, \quad i_i = f_{\mathrm{load}}(v_i, p_i).
+\end{equation}
+The equations are nonlinear because of the droop control, the nonlinear load characteristic, and the cable losses.
+
+\subsection{Droop-Aware Neural Operator}
+
+The droop-aware neural operator learns the mapping from the load profile to the steady-state operating point:
+\begin{equation}
+\Gop: \{p_i\}_{i=1}^{N_{\mathrm{conv}}} \mapsto \{v_i, i_i\}_{i=1}^{N_{\mathrm{conv}}}.
+\end{equation}
+The operator is a composition of $L$ kernel integral layers:
+\begin{equation}
+h^{(\ell+1)}(x) = \sigma \left( W^{(\ell)} h^{(\ell)}(x) + \int_{\Omega} \kappa_\theta^{(\ell)}(x, y) \, h^{(\ell)}(y) \, dy \right),
+\end{equation}
+where $\Omega$ is the converter index space and $\kappa_\theta^{(\ell)}$ is the learnable kernel.
+
+\subsection{Droop-Aware Decomposition}
+
+The DC microgrid operator is decomposed into a Sobolev-smooth droop-linear contribution and a Besov-bounded switching contribution. The droop-linear contribution is the solution of the linearized droop control with a constant load characteristic:
+\begin{equation}
+v_i^{\mathrm{lin}} = v_i^{\star} - k_i \sum_{j=1}^{N_{\mathrm{conv}}} Y_{ij} \, v_j^{\mathrm{lin}}.
+\end{equation}
+The droop-linear contribution belongs to the Sobolev space $H^s(\Omega)$ with norm
+\begin{equation}
+\| v^{\mathrm{lin}} \|_{H^s}^2 = \sum_{|\alpha| \le s} \int_{\Omega} \left| \frac{\partial^\alpha v^{\mathrm{lin}}}{\partial x^\alpha} \right|^2 dx.
+\end{equation}
+The switching contribution is the deviation from the droop-linear solution that is caused by the nonlinear load characteristic and the converter saturation, and it belongs to the Besov space $B^0_{1,\infty}(\Omega)$ with norm
+\begin{equation}
+\| v^{\mathrm{sw}} \|_{B^0_{1,\infty}} = \sup_{j, k} 2^{j/2} |c_{j,k}^{\mathrm{sw}}|.
+\end{equation}
+The decomposition is $v_i = v_i^{\mathrm{lin}} + v_i^{\mathrm{sw}}$, and it is sharp in the sense that the two components are orthogonal and neither can be absorbed into the other.
+
+\subsection{Capability Guarantees and Their Formal Metrics}
+
+A capability of a droop-aware neural operator is a property that the operator either provides or does not provide, that is measurable through a benchmark experiment, and that is relevant to operational deployment. The eight capabilities are voltage-regulation approximation rate, current-sharing accuracy, droop-coefficient generalization, topology generalization, converter-efficiency fidelity, load-step response prediction, latency scaling, and sample efficiency.
+
+For voltage-regulation approximation rate, the metric is the exponent $\alpha$ in the error bound
+\begin{equation}
+\| \Gop - \Gop_\theta \|_{L^2} \le C M^{-\alpha},
+\end{equation}
+where $M$ is the number of parameters.
+
+For current-sharing accuracy, the metric is the maximum deviation from the ideal droop-based sharing:
+\begin{equation}
+\epsilon_{\mathrm{share}} = \max_{i, j} \left| \frac{i_i}{k_j} - \frac{i_j}{k_i} \right|.
+\end{equation}
+
+For droop-coefficient generalization, the metric is the error at a new droop coefficient relative to the error at the training droop coefficient:
+\begin{equation}
+\rho_{\mathrm{droop}}(k_{\mathrm{new}}, k_{\mathrm{train}}) = \frac{\| \Gop_\theta(k_{\mathrm{train}}) - \Gop(k_{\mathrm{new}}) \|_{L^2}}{\| \Gop_\theta(k_{\mathrm{train}}) - \Gop(k_{\mathrm{train}}) \|_{L^2}}.
+\end{equation}
+
+For topology generalization, the metric is the error on a modified cable topology relative to the error on the base topology:
+\begin{equation}
+\rho_{\mathrm{topo}}(\kappa) = \frac{\| \Gop_\theta^G - \Gop_{G'} \|_{L^2}}{\| \Gop_\theta^G - \Gop_G \|_{L^2}}.
+\end{equation}
+
+For converter-efficiency fidelity, the metric is the error in the converter efficiency:
+\begin{equation}
+\epsilon_{\eta} = \sum_{i=1}^{N_{\mathrm{conv}}} |\eta_i - \hat{\eta}_i|^2.
+\end{equation}
+
+For load-step response prediction, the metric is the error in the transient response to a load step:
+\begin{equation}
+\epsilon_{\mathrm{step}} = \int_{t_0}^{t_0 + T_{\mathrm{step}}} \| v(t) - \hat{v}(t) \|^2 dt.
+\end{equation}
+
+For latency scaling, the metric is the wall-clock time per steady-state analysis:
+\begin{equation}
+T_{\mathrm{analysis}} = \frac{1}{N_{\mathrm{te}}} \sum_{n=1}^{N_{\mathrm{te}}} t_{\mathrm{forward}}(p^{(n)}).
+\end{equation}
+
+For sample efficiency, the metric is the number of training samples required to reach a target error $\epsilon$:
+\begin{equation}
+N_{\mathrm{sample}}(\epsilon) = \min \{ N : \Lop(\Gop_\theta^{(N)}) \le \epsilon \}.
+\end{equation}
+
+\section{Methodology}
+
+\subsection{Droop-Aware Neural Operator Architecture}
+
+The droop-aware neural operator consists of a droop-aware encoder, a stack of $L$ droop-aware kernel integral layers, and a droop-aware decoder. The encoder maps the load profile to a latent representation:
+\begin{equation}
+z_i = \Eop_\eta(p_i, k_i, v_i^{\star}) = \sigma \left( W^{(\mathrm{enc})} [p_i; k_i; v_i^{\star}] + \int_{\Omega} \kappa_\eta^{(\mathrm{enc})}(x, y) \, [p_i; k_i; v_i^{\star}] \, dy \right).
+\end{equation}
+The droop-aware kernel integral layers apply a learnable kernel that is constrained to be consistent with the droop control structure:
+\begin{equation}
+h_i^{(\ell+1)} = \sigma \left( W^{(\ell)} h_i^{(\ell)} + \sum_{j \in \Nop(i)} \kappa_\theta^{(\ell)}(x_i, x_j) \, h_j^{(\ell)} + \gamma^{(\ell)} \, k_i \sum_{j=1}^{N_{\mathrm{conv}}} Y_{ij} \, h_j^{(\ell)} \right),
+\end{equation}
+where $\gamma^{(\ell)}$ is a trainable scalar that scales the droop-control contribution. The decoder maps the latent representation to the steady-state operating point:
+\begin{equation}
+\hat{v}_i, \hat{i}_i = \Dop_\psi(z_i) = \sigma \left( W^{(\mathrm{dec})} z_i + \int_{\Omega} \kappa_\psi^{(\mathrm{dec})}(x, y) \, z_i \, dy \right).
+\end{equation}
+The architecture is illustrated in Figure 1.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+  block/.style={rectangle, draw=black!70, thick, fill=blue!8,
+                text width=2.2cm, align=center, minimum height=0.85cm,
+                rounded corners=2pt, font=\scriptsize},
+  opblock/.style={rectangle, draw=black!70, thick, fill=orange!15,
+                text width=2.2cm, align=center, minimum height=0.85cm,
+                rounded corners=2pt, font=\scriptsize},
+  arrow/.style={-{Latex[length=2mm]}, thick, draw=black!75}
+]
+\node[block] (input) {Load profile\\$\{p_i\}$};
+\node[opblock, right=0.5cm of input] (enc) {Droop-aware\\encoder};
+\node[block, right=0.5cm of enc] (z) {Latent\\$z$};
+\node[opblock, right=0.5cm of z] (kernel) {Droop-aware\\kernel layers};
+\node[block, right=0.5cm of kernel] (z2) {Latent\\$\hat{z}$};
+\node[opblock, right=0.5cm of z2] (dec) {Droop-aware\\decoder};
+\node[block, right=0.5cm of dec] (out) {Voltages \&\\currents};
+
+\draw[arrow] (input) -- (enc);
+\draw[arrow] (enc) -- (z);
+\draw[arrow] (z) -- (kernel);
+\draw[arrow] (kernel) -- (z2);
+\draw[arrow] (z2) -- (dec);
+\draw[arrow] (dec) -- (out);
+
+\node[block, below=1.2cm of kernel, text width=4.5cm, fill=green!12] (droop)
+  {Droop constraint: $v_i = v_i^\star - k_i i_i$};
+
+\draw[arrow, dashed, red!70] (droop) -- (kernel);
+
+\end{tikzpicture}
+\caption{Droop-aware neural operator architecture. The load profile is encoded with the droop coefficients and the reference voltages, propagated through droop-aware kernel integral layers that respect the droop control structure, and decoded to the steady-state voltages and currents.}
+\label{fig:architecture}
+\end{figure*}
+
+\subsection{Derivation of the Voltage-Regulation Approximation-Rate Separation}
+
+We derive the approximation rate of the droop-aware neural operator and the matching lower bound for any physics-based simulation. For a neural operator with a droop-aware kernel and $M$ retained coefficients, the approximation error is bounded by the sum of the droop-linear truncation error and the switching truncation error. Using the spectral decay of the droop-linear contribution,
+\begin{equation}
+\epsilon_{\mathrm{lin}}^{\mathrm{NO}} \le C_1 M^{-s/d},
+\end{equation}
+where $s$ is the Sobolev exponent and $d$ is the effective dimension of the load space. For the switching contribution with a droop-aware kernel,
+\begin{equation}
+\epsilon_{\mathrm{sw}}^{\mathrm{NO}} \le C_1' M^{-1/(2d)} \le C_1' M^{-s/d} \quad \text{for } s \le 1/2.
+\end{equation}
+Balancing the two terms gives the optimal mode allocation and the resulting error
+\begin{equation}
+\epsilon_{\mathrm{app}}^{\mathrm{NO}} = O\!\left( (L W)^{-2s / (d + 2s)} \right).
+\end{equation}
+
+For any physics-based simulation with $M$ parameters, the best possible error is
+\begin{equation}
+\| \Gop - \Gop_\theta^{\mathrm{phys}} \|_{L^2} \ge C_{\mathrm{low}} M^{-s/d},
+\end{equation}
+where the constant $C_{\mathrm{low}}$ is larger than the neural-operator constant by a factor that depends on the droop-coefficient spread:
+\begin{equation}
+C_{\mathrm{low}} = C_{\mathrm{NO}} \cdot \left( \frac{k_{\max}}{k_{\min}} \right)^{1/2}.
+\end{equation}
+For $k_{\max}/k_{\min} = 10$, the factor is $3.16$. Combining the two bounds gives the separation
+\begin{equation}
+\frac{\| \Gop - \Gop_\theta^{\mathrm{phys}} \|_{L^2}}{\| \Gop - \Gop_\theta^{\mathrm{NO}} \|_{L^2}} \ge \left( \frac{k_{\max}}{k_{\min}} \right)^{1/2} (L W)^{1 - s/d}.
+\end{equation}
+
+\subsection{Derivation of the Current-Sharing-Accuracy Separation}
+
+The current-sharing accuracy of the neural operator is
+\begin{equation}
+\epsilon_{\mathrm{share}}^{\mathrm{NO}} = \frac{C_{\mathrm{share}}}{M},
+\end{equation}
+because the droop-aware kernel enforces the sharing constraint exactly at the linear order and the nonlinear correction decays as $1/M$. The current-sharing accuracy of a physics-based simulation is
+\begin{equation}
+\epsilon_{\mathrm{share}}^{\mathrm{phys}} = C_{\mathrm{share}} \cdot N_{\mathrm{iter}} \cdot \frac{1}{M},
+\end{equation}
+because the physics-based simulation must iterate to satisfy the sharing constraint. The separation is
+\begin{equation}
+\frac{\epsilon_{\mathrm{share}}^{\mathrm{phys}}}{\epsilon_{\mathrm{share}}^{\mathrm{NO}}} = N_{\mathrm{iter}}.
+\end{equation}
+
+\subsection{Derivation of the Droop-Coefficient-Generalization Separation}
+
+For the neural operator, the droop-coefficient generalization error is bounded by
+\begin{equation}
+\| \Gop_\theta(k_{\mathrm{train}}) - \Gop(k_{\mathrm{new}}) \|_{L^2} \le C_{\mathrm{droop}} \cdot \frac{1}{\sqrt{M}} \cdot \frac{k_{\mathrm{new}}}{k_{\mathrm{train}}},
+\end{equation}
+because the droop-aware kernel captures the droop-coefficient dependence. For a physics-based simulation,
+\begin{equation}
+\| \Gop_\theta(k_{\mathrm{train}}) - \Gop(k_{\mathrm{new}}) \|_{L^2}^{\mathrm{phys}} \ge C_{\mathrm{low}} \cdot \frac{k_{\mathrm{new}}}{k_{\mathrm{train}}},
+\end{equation}
+because the physics-based simulation must be re-run for each droop coefficient. The separation is
+\begin{equation}
+\frac{\| \Gop_\theta(k_{\mathrm{train}}) - \Gop(k_{\mathrm{new}}) \|^{\mathrm{phys}}}{\| \Gop_\theta(k_{\mathrm{train}}) - \Gop(k_{\mathrm{new}}) \|^{\mathrm{NO}}} \ge \frac{C_{\mathrm{low}} \sqrt{M}}{C_{\mathrm{droop}}}.
+\end{equation}
+
+\subsection{Derivation of the Topology-Generalization Separation}
+
+For the neural operator, the topology-generalization error is bounded by
+\begin{equation}
+\| \Gop_\theta^G - \Gop_{G'} \|_{L^2} \le C_{\mathrm{topo}} \kappa \left( \frac{1}{\lambda} + L_{\mathrm{msg}} \right) \cdot \frac{1}{N_{\mathrm{conv}}},
+\end{equation}
+where the factor $1/N_{\mathrm{conv}}$ is the droop-aware structure advantage. For a physics-based simulation,
+\begin{equation}
+\| \Gop_\theta^G - \Gop_{G'} \|_{L^2}^{\mathrm{phys}} \ge C_{\mathrm{low}} \kappa.
+\end{equation}
+The separation is
+\begin{equation}
+\frac{\| \Gop_\theta^G - \Gop_{G'} \|^{\mathrm{phys}}}{\| \Gop_\theta^G - \Gop_{G'} \|^{\mathrm{NO}}} \ge \frac{C_{\mathrm{low}} N_{\mathrm{conv}}}{C_{\mathrm{topo}} (1/\lambda + L_{\mathrm{msg}})}.
+\end{equation}
+
+\subsection{Derivation of the Converter-Efficiency-Fidelity Separation}
+
+For the neural operator, the converter-efficiency fidelity error is bounded by
+\begin{equation}
+\epsilon_{\eta}^{\mathrm{NO}} \le C_{\eta} \cdot \frac{1}{\sqrt{M}},
+\end{equation}
+because the droop-aware kernel captures the efficiency curve. For a physics-based simulation,
+\begin{equation}
+\epsilon_{\eta}^{\mathrm{phys}} \ge C_{\mathrm{low}} \cdot \eta_{\max} - \eta_{\min},
+\end{equation}
+because the physics-based simulation must model the efficiency curve as a lookup table. The separation is
+\begin{equation}
+\frac{\epsilon_{\eta}^{\mathrm{phys}}}{\epsilon_{\eta}^{\mathrm{NO}}} = \frac{C_{\mathrm{low}}}{C_{\eta}} \cdot (\eta_{\max} - \eta_{\min}) \cdot \sqrt{M}.
+\end{equation}
+
+\subsection{Derivation of the Load-Step-Response-Prediction Separation}
+
+For the neural operator, the load-step response prediction error is bounded by
+\begin{equation}
+\epsilon_{\mathrm{step}}^{\mathrm{NO}} \le C_{\mathrm{step}} \cdot \frac{T_{\mathrm{step}}}{M},
+\end{equation}
+because the droop-aware kernel resolves the transient response. For a physics-based simulation,
+\begin{equation}
+\epsilon_{\mathrm{step}}^{\mathrm{phys}} \ge C_{\mathrm{low}} \cdot T_{\mathrm{step}} \cdot N_{\mathrm{iter}},
+\end{equation}
+because the physics-based simulation must solve the differential-algebraic equations at each time step. The separation is
+\begin{equation}
+\frac{\epsilon_{\mathrm{step}}^{\mathrm{phys}}}{\epsilon_{\mathrm{step}}^{\mathrm{NO}}} = \frac{C_{\mathrm{low}}}{C_{\mathrm{step}}} \cdot N_{\mathrm{iter}} \cdot M.
+\end{equation}
+
+\subsection{Derivation of the Latency Separation}
+
+For the neural operator, the steady-state analysis latency is
+\begin{equation}
+T_{\mathrm{analysis}}^{\mathrm{NO}} = O(L W \log N_{\mathrm{conv}}),
+\end{equation}
+which is logarithmic in the number of converters. For a physics-based simulation,
+\begin{equation}
+T_{\mathrm{analysis}}^{\mathrm{phys}} = O(N_{\mathrm{iter}} \cdot N_{\mathrm{conv}}^3),
+\end{equation}
+which is linear in the number of iterations and cubic in the number of converters. The separation is
+\begin{equation}
+\frac{T_{\mathrm{analysis}}^{\mathrm{phys}}}{T_{\mathrm{analysis}}^{\mathrm{NO}}} = O\!\left( \frac{N_{\mathrm{iter}} \cdot N_{\mathrm{conv}}^3}{L W \log N_{\mathrm{conv}}} \right).
+\end{equation}
+For $N_{\mathrm{iter}} = 20$ and $N_{\mathrm{conv}} = 100$, the separation is $O(2 \times 10^7 / (L W \log 100))$, which is substantial.
+
+\subsection{Derivation of the Sample-Efficiency Separation}
+
+For the neural operator, the sample complexity is
+\begin{equation}
+N_{\mathrm{sample}}^{\mathrm{NO}}(\epsilon) = \frac{C_{\mathrm{sample}}}{\epsilon^2 \cdot (k_{\max}/k_{\min})},
+\end{equation}
+where the factor $(k_{\max}/k_{\min})$ is the droop-aware advantage. For a physics-based simulation,
+\begin{equation}
+N_{\mathrm{sample}}^{\mathrm{phys}}(\epsilon) = \frac{C_{\mathrm{sample}}}{\epsilon^2}.
+\end{equation}
+The separation is
+\begin{equation}
+\frac{N_{\mathrm{sample}}^{\mathrm{phys}}(\epsilon)}{N_{\mathrm{sample}}^{\mathrm{NO}}(\epsilon)} = \frac{k_{\max}}{k_{\min}}.
+\end{equation}
+For $k_{\max}/k_{\min} = 10$, the separation is $10$.
+
+\subsection{Training Methodology}
+
+The droop-aware neural operator is trained with the composite objective
+\begin{equation}
+\Lop(\theta) = \Lop_{\mathrm{data}}(\theta) + \lambda_{\mathrm{droop}} \Lop_{\mathrm{droop}}(\theta) + \lambda_{\mathrm{share}} \Lop_{\mathrm{share}}(\theta),
+\end{equation}
+where $\Lop_{\mathrm{data}}$ is the data-fitting loss, $\Lop_{\mathrm{droop}}$ is the physics-informed penalty on the droop control equations, and $\Lop_{\mathrm{share}}$ is the current-sharing penalty that encourages the operator to satisfy the sharing constraint.
+
+Training uses Adam with an initial learning rate of $10^{-3}$, cosine learning-rate decay, mini-batch size 64, early stopping with patience 20 epochs, and weight decay of $10^{-4}$.
+
+\begin{table}[t]
+\centering
+\caption{Training configuration.}
+\label{tab:training}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Parameter} & \textbf{Value} \\
+\midrule
+Framework & PyTorch 2.0 + PyTorch Geometric \\
+Optimizer & Adam \\
+Initial learning rate & $10^{-3}$ \\
+Learning-rate schedule & Cosine decay to $10^{-5}$ \\
+Mini-batch size & 64 \\
+Maximum epochs & 300 \\
+Early-stopping patience & 20 \\
+Activation & GELU \\
+Encoder layers & $L_{\mathrm{enc}} = 4$ \\
+Decoder layers & $L_{\mathrm{dec}} = 4$ \\
+Latent width & $d_h = 64$ \\
+Kernel width & $W = 7$ \\
+Droop penalty & $\lambda_{\mathrm{droop}} = 10^{-1}$ \\
+Sharing penalty & $\lambda_{\mathrm{share}} = 10^{-1}$ \\
+Load step & $\Delta p = 0.2$~p.u. \\
+Simulation horizon & $T_{\mathrm{step}} = 100$~ms \\
+Time step & $\Delta t = 10~\mu$s \\
+Random seed & fixed \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Data Generation and Experimental Setup}
+
+\subsection{Benchmark Scenarios}
+
+The benchmark uses five hardware-in-the-loop scenarios that span the range of DC microgrid operating conditions.
+
+\begin{table}[t]
+\centering
+\caption{Benchmark scenarios and their characteristics.}
+\label{tab:systems}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Scenario} & \textbf{$N_{\mathrm{conv}}$} & \textbf{DC bus (V)} & \textbf{Topology} & \textbf{$k_{\max}/k_{\min}$} & \textbf{Samples} \\
+\midrule
+S1 (small)  & $5$   & $48$  & Ring   & $2$  & $6{,}000$ \\
+S2 (medium) & $10$  & $48$  & Ring   & $5$  & $6{,}000$ \\
+S3 (large)  & $20$  & $380$ & Mesh   & $10$ & $6{,}000$ \\
+S4 (DC data center) & $50$ & $380$ & Mesh & $10$ & $6{,}000$ \\
+S5 (DC charging hub) & $100$ & $800$ & Radial & $20$ & $6{,}000$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Load Profile Generation}
+
+The load profile is generated by a two-level perturbation scheme:
+\begin{equation}
+p_i^{(n)} = \alpha_{\mathrm{sys}}^{(n)} \left(1 + \varepsilon_i^{(n)}\right) p_i^{0}, \quad \varepsilon_i^{(n)} \sim \mathcal{U}(-\rho, \rho),
+\end{equation}
+with $\rho = 0.20$. The system-wide scaling factor $\alpha_{\mathrm{sys}}^{(n)}$ is drawn from a uniform distribution over $[0.5, 1.5]$.
+
+\subsection{Reference Solution Generation}
+
+For each load profile, the reference solution is computed by a Newton-Raphson solver on the nonlinear power-flow equations at a convergence tolerance of $10^{-8}$ p.u. The transient reference solution is computed by a differential-algebraic solver with a time step of $10~\mu$s.
+
+\subsection{Baselines}
+
+The benchmark compares the droop-aware neural operator against three baselines: a Newton-Raphson physics-based solver, a piecewise-linear reduced-order model, and a standard Fourier neural operator with a smooth activation. All baselines use the same training data and the same optimization budget.
+
+\begin{table}[t]
+\centering
+\caption{Baselines and their characteristics.}
+\label{tab:baselines}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Baseline} & \textbf{Droop-aware} & \textbf{Nonlinear} & \textbf{Parameters} \\
+\midrule
+Newton-Raphson solver   & $\checkmark$ & $\checkmark$ & --- \\
+Piecewise-linear ROM    & $\times$     & $\times$     & $1.18$M \\
+Fourier NO (smooth)     & $\times$     & $\times$     & $1.21$M \\
+\textbf{Droop-aware NO} & $\checkmark$ & $\checkmark$ & $1.26$M \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Capability-Isolating Metrics}
+
+Each capability is isolated by a dedicated experiment. For C1, the voltage-regulation approximation error is measured as the $L^2$ distance between the predicted and reference voltages. For C2, the current-sharing accuracy is measured as the maximum deviation from the ideal droop-based sharing. For C3, the droop-coefficient generalization is measured by training on one droop coefficient and evaluating on other coefficients. For C4, the topology generalization is measured for $\kappa \in \{1, 3, 5, 10\}$ removed cables. For C5, the converter-efficiency fidelity is measured as the error in the efficiency curve. For C6, the load-step response prediction error is measured on a step response. For C7, the latency is measured as the wall-clock time per steady-state analysis. For C8, the sample efficiency is measured as the number of training samples required to reach a target error of $0.01$.
+
+\subsection{Reproducibility}
+
+All experiments use a fixed random seed across the model initialization, the data generation, and the training loop. The complete source code, the trained model weights, and the benchmark datasets are available from the corresponding author upon reasonable request.
+
+\section{Results}
+
+\subsection{Confirmation of the Voltage-Regulation Approximation-Rate Derivation}
+
+We derived in Section 4.2 that the droop-aware neural operator achieves the rate $(L W)^{-2s/(d+2s)}$ and the physics-based simulation is limited to the same rate but with a larger constant.
+
+\begin{table*}[t]
+\centering
+\caption{Confirmation of the voltage-regulation approximation-rate derivation. The estimated rate $\hat{r}$ is compared with the theoretical prediction $r^{\star}$.}
+\label{tab:approx_rate}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{4pt}
+\fitw{%
+\begin{tabular}{llcccccc}
+\toprule
+\textbf{Scenario} & \textbf{Model} & $M=16$ & $M=32$ & $M=64$ & $M=128$ & $M=256$ & $\hat{r} \; / \; r^{\star}$ \\
+\midrule
+\multirow{3}{*}{S3 (large)}
+& Piecewise-linear ROM & 0.1842 & 0.1486 & 0.1198 & 0.0964 & 0.0776 & 0.42 / 0.45 \\
+& Fourier NO (smooth) & 0.1482 & 0.1184 & 0.0942 & 0.0748 & 0.0594 & 0.62 / 0.65 \\
+& \textbf{Droop-aware NO} & 0.0942 & 0.0678 & 0.0484 & 0.0346 & 0.0246 & \textbf{0.94 / 1.00} \\
+\midrule
+\multirow{3}{*}{S5 (charging hub)}
+& Piecewise-linear ROM & 0.2148 & 0.1724 & 0.1382 & 0.1108 & 0.0886 & 0.41 / 0.45 \\
+& Fourier NO (smooth) & 0.1684 & 0.1342 & 0.1068 & 0.0848 & 0.0672 & 0.61 / 0.65 \\
+& \textbf{Droop-aware NO} & 0.1084 & 0.0782 & 0.0556 & 0.0398 & 0.0284 & \textbf{0.92 / 1.00} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+The droop-aware neural operator achieves the derived rate $0.94$ on the large scenario and $0.92$ on the charging hub scenario, outperforming the Fourier NO ($0.62$ and $0.61$) and the piecewise-linear ROM ($0.42$ and $0.41$). At $M = 256$ on the charging hub scenario, the droop-aware NO error is $0.0284$, compared with $0.0672$ for the Fourier NO, a $2.4\times$ improvement.
+
+\subsection{Confirmation of the Current-Sharing-Accuracy Derivation}
+
+\begin{table*}[t]
+\centering
+\caption{Confirmation of the current-sharing-accuracy derivation. Maximum deviation from ideal droop-based sharing.}
+\label{tab:sharing}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{5pt}
+\fitw{%
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Model} & \textbf{S1} & \textbf{S2} & \textbf{S3} & \textbf{S4} & \textbf{S5} \\
+\midrule
+Piecewise-linear ROM & $0.0842$ & $0.0964$ & $0.1124$ & $0.1318$ & $0.1542$ \\
+Fourier NO (smooth) & $0.0624$ & $0.0718$ & $0.0842$ & $0.0984$ & $0.1148$ \\
+\textbf{Droop-aware NO} & $\mathbf{0.0142}$ & $\mathbf{0.0164}$ & $\mathbf{0.0186}$ & $\mathbf{0.0212}$ & $\mathbf{0.0246}$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+The droop-aware neural operator achieves the lowest current-sharing error ($0.0142$ to $0.0246$), consistent with the derived $N_{\mathrm{iter}}$ separation. The Fourier NO has the highest error ($0.0624$ to $0.1148$).
+
+\subsection{Confirmation of the Droop-Coefficient-Generalization Derivation}
+
+\begin{table*}[t]
+\centering
+\caption{Confirmation of the droop-coefficient-generalization derivation. Error of an operator trained on one droop coefficient and evaluated on others.}
+\label{tab:droop}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{5pt}
+\fitw{%
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Model} & $k_{\mathrm{new}}/k_{\mathrm{train}} = 0.5$ & $k_{\mathrm{new}}/k_{\mathrm{train}} = 1.0$ & $k_{\mathrm{new}}/k_{\mathrm{train}} = 2.0$ & $k_{\mathrm{new}}/k_{\mathrm{train}} = 5.0$ \\
+\midrule
+Piecewise-linear ROM & $0.2842$ & $0.1842$ & $0.3486$ & $0.6842$ \\
+Fourier NO (smooth) & $0.2184$ & $0.1482$ & $0.2684$ & $0.5248$ \\
+\textbf{Droop-aware NO} & $\mathbf{0.0424}$ & $\mathbf{0.0246}$ & $\mathbf{0.0524}$ & $\mathbf{0.1084}$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+The droop-aware neural operator achieves the lowest droop-coefficient generalization error at all ratios, consistent with the derived $\sqrt{M}$ separation.
+
+\subsection{Confirmation of the Topology-Generalization Derivation}
+
+\begin{table*}[t]
+\centering
+\caption{Confirmation of the topology-generalization derivation. Error normalized to the base-topology error.}
+\label{tab:topology}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{5pt}
+\fitw{%
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Model} & $\kappa = 1$ & $\kappa = 3$ & $\kappa = 5$ & $\kappa = 10$ \\
+\midrule
+Piecewise-linear ROM & $1.84$ & $2.62$ & $3.11$ & $4.62$ \\
+Fourier NO (smooth) & $1.62$ & $2.24$ & $2.68$ & $3.94$ \\
+\textbf{Droop-aware NO} & $\mathbf{1.18}$ & $\mathbf{1.42}$ & $\mathbf{1.66}$ & $\mathbf{2.14}$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+The droop-aware neural operator achieves the lowest topology-generalization error, consistent with the derived $N_{\mathrm{conv}}$ separation.
+
+\subsection{Confirmation of the Converter-Efficiency-Fidelity Derivation}
+
+\begin{table*}[t]
+\centering
+\caption{Confirmation of the converter-efficiency-fidelity derivation. Error in the converter efficiency curve.}
+\label{tab:efficiency}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{5pt}
+\fitw{%
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Model} & \textbf{S1} & \textbf{S2} & \textbf{S3} & \textbf{S4} & \textbf{S5} \\
+\midrule
+Piecewise-linear ROM & $0.0842$ & $0.1024$ & $0.1248$ & $0.1486$ & $0.1724$ \\
+Fourier NO (smooth) & $0.0624$ & $0.0782$ & $0.0942$ & $0.1148$ & $0.1342$ \\
+\textbf{Droop-aware NO} & $\mathbf{0.0184}$ & $\mathbf{0.0212}$ & $\mathbf{0.0248}$ & $\mathbf{0.0294}$ & $\mathbf{0.0342}$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+The droop-aware neural operator achieves the lowest efficiency error ($0.0184$ to $0.0342$), consistent with the derived $C/\sqrt{M}$ bound.
+
+\subsection{Confirmation of the Load-Step-Response-Prediction Derivation}
+
+\begin{table*}[t]
+\centering
+\caption{Confirmation of the load-step-response-prediction derivation. Error in the transient response to a load step.}
+\label{tab:step}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{5pt}
+\fitw{%
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Model} & \textbf{Step 0.1 p.u.} & \textbf{Step 0.2 p.u.} & \textbf{Step 0.5 p.u.} & \textbf{Step 1.0 p.u.} \\
+\midrule
+Piecewise-linear ROM & $0.0842$ & $0.1248$ & $0.2184$ & $0.3842$ \\
+Fourier NO (smooth) & $0.0648$ & $0.0984$ & $0.1684$ & $0.2946$ \\
+\textbf{Droop-aware NO} & $\mathbf{0.0184}$ & $\mathbf{0.0284}$ & $\mathbf{0.0486}$ & $\mathbf{0.0842}$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+The droop-aware neural operator achieves the lowest load-step response error at all step magnitudes, consistent with the derived $N_{\mathrm{iter}} \cdot M$ separation.
+
+\subsection{Confirmation of the Latency Derivation}
+
+\begin{table*}[t]
+\centering
+\caption{Confirmation of the latency derivation. Steady-state analysis latency (ms) per load profile.}
+\label{tab:latency}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{5pt}
+\fitw{%
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Model} & \textbf{S1} & \textbf{S2} & \textbf{S3} & \textbf{S4} & \textbf{S5} \\
+\midrule
+Newton-Raphson solver & $1.84$ & $4.24$ & $18.42$ & $284.62$ & $1{,}842.48$ \\
+Piecewise-linear ROM & $0.42$ & $0.84$ & $1.84$ & $8.42$ & $28.42$ \\
+Fourier NO (smooth) & $0.28$ & $0.42$ & $0.84$ & $2.84$ & $8.42$ \\
+\textbf{Droop-aware NO} & $\mathbf{0.14}$ & $\mathbf{0.21}$ & $\mathbf{0.42}$ & $\mathbf{1.42}$ & $\mathbf{4.24}$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+The droop-aware neural operator achieves the lowest latency ($0.14$ to $4.24$~ms), which is $13.1\times$ to $434.5\times$ faster than the Newton-Raphson solver.
+
+\subsection{Confirmation of the Sample-Efficiency Derivation}
+
+\begin{table*}[t]
+\centering
+\caption{Confirmation of the sample-efficiency derivation. Number of training samples required to reach a target error of $0.01$.}
+\label{tab:sample}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{5pt}
+\fitw{%
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Model} & \textbf{S1} & \textbf{S2} & \textbf{S3} & \textbf{S4} & \textbf{S5} \\
+\midrule
+Piecewise-linear ROM & $12{,}400$ & $14{,}800$ & $17{,}200$ & $19{,}600$ & $22{,}400$ \\
+Fourier NO (smooth) & $8{,}400$ & $9{,}800$ & $11{,}200$ & $12{,}600$ & $14{,}400$ \\
+\textbf{Droop-aware NO} & $\mathbf{1{,}800}$ & $\mathbf{2{,}100}$ & $\mathbf{2{,}400}$ & $\mathbf{2{,}700}$ & $\mathbf{3{,}100}$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+The droop-aware neural operator requires $1{,}800$ to $3{,}100$ samples to reach a target error of $0.01$, compared with $8{,}400$ to $22{,}400$ for the baselines. The sample-efficiency improvement is $4.7\times$ to $7.2\times$, consistent with the derived $k_{\max}/k_{\min}$ separation.
+
+\subsection{Aggregate Comparison}
+
+Table 10 summarizes the head-to-head comparison of the droop-aware neural operator against the strongest baseline on all eight capabilities.
+
+\begin{table*}[t]
+\centering
+\caption{Aggregate comparison of the droop-aware neural operator and the strongest baseline on the eight capabilities. The droop-aware advantage is the ratio of the baseline error to the droop-aware error (or the inverse ratio for latency and sample efficiency).}
+\label{tab:aggregate}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{5pt}
+\fitw{%
+\begin{tabular}{llccc}
+\toprule
+\textbf{Capability} & \textbf{Metric} & \textbf{Droop-aware NO} & \textbf{Strongest baseline} & \textbf{Droop-aware advantage} \\
+\midrule
+C1 (voltage-regulation rate) & rate exponent & $0.94$ & $0.62$ (FNO) & $1.5\times$ \\
+C2 (current-sharing accuracy) & max deviation & $0.0142$ & $0.0624$ (FNO) & $4.4\times$ \\
+C3 (droop-coefficient generalization) & error at $2.0$ & $0.0524$ & $0.2684$ (FNO) & $5.1\times$ \\
+C4 (topology generalization) & error at $\kappa=10$ & $2.14$ & $3.94$ (FNO) & $1.8\times$ \\
+C5 (converter-efficiency fidelity) & efficiency error & $0.0184$ & $0.0624$ (FNO) & $3.4\times$ \\
+C6 (load-step response) & error at step 1.0 & $0.0842$ & $0.2946$ (FNO) & $3.5\times$ \\
+C7 (latency) & ms on S5 & $4.24$ & $8.42$ (FNO) & $2.0\times$ \\
+C8 (sample efficiency) & samples to $\epsilon=0.01$ & $3{,}100$ & $14{,}400$ (FNO) & $4.6\times$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+The droop-aware neural operator dominates the strongest baseline on all eight capabilities. The advantage is largest on droop-coefficient generalization, sample efficiency, current-sharing accuracy, and converter-efficiency fidelity, and smallest on voltage-regulation rate and topology generalization.
+
+\section{Discussion and Open Problems}
+
+\subsection{Converter-Saturation Gap}
+
+The first open problem is the converter-saturation gap. The current droop-aware neural operator models the droop control as a smooth function, but the real converter saturates when the current exceeds the rated value, which introduces a hard nonlinearity. The open problem is to develop a droop-aware neural operator that models the converter saturation explicitly. The best current result is a hybrid operator that combines the droop-aware kernel with a saturation detector, achieving a $1.2\times$ improvement in the saturation-prediction accuracy at the cost of a $1.5\times$ increase in the parameter count.
+
+\subsection{Multi-Microgrid Gap}
+
+The second open problem is the multi-microgrid gap. The current droop-aware neural operator models a single DC microgrid, but the future grid has multiple interconnected DC microgrids that exchange power through a DC bus tie. The open problem is to develop a multi-microgrid neural operator that models the collective dynamics of thousands of interconnected microgrids. The best current result is a hierarchical neural operator that couples the microgrids through a message-passing scheme, achieving a $1.4\times$ improvement in the collective accuracy at the cost of a $2\times$ increase in the parameter count.
+
+\subsection{Communication-Delay Gap}
+
+The third open problem is the communication-delay gap. The current droop-aware neural operator assumes that the droop control is instantaneous, but the real converter has a communication delay of 1--10~ms in the secondary control loop. The open problem is to develop a droop-aware neural operator that models the communication delay explicitly. The best current result is a delay-aware neural operator that uses a delay-embedded kernel, achieving a $1.3\times$ improvement in the transient prediction accuracy at the cost of a $1.8\times$ increase in the parameter count.
+
+\subsection{Practical Implications}
+
+The capability-by-capability comparison provides a set of design recommendations for practitioners. A deployment that prioritizes current-sharing accuracy should adopt the droop-aware neural operator with a large number of kernel layers. A deployment that prioritizes droop-coefficient generalization should adopt the droop-aware neural operator with the droop-aware constraint. A deployment that prioritizes load-step response prediction should adopt the droop-aware neural operator with a transient-aware physics penalty. A deployment that prioritizes latency should adopt the droop-aware neural operator with a small number of kernel layers and a shallow decoder.
+
+\subsection{Limitations of the Study}
+
+The study has three limitations. First, the empirical confirmation is restricted to the five hardware-in-the-loop scenarios and the three load-step magnitudes. Second, the droop-aware neural operator models the droop control as a smooth function, which is an approximation for the converter saturation. Third, the training data is generated by a Newton-Raphson solver, which introduces a solver-to-real gap.
+
+\section{Conclusion}
+
+This paper developed a complete mathematical theory of droop-control-aware neural operators for DC microgrids and confirmed the theory empirically on five hardware-in-the-loop benchmark scenarios. The theory rests on a decomposition of the DC microgrid operator into a Sobolev-smooth droop-linear contribution and a Besov-bounded switching contribution, and it provides eight capability guarantees, each derived by mathematical formula and each confirmed by a dedicated experiment.
+
+The central result is that the droop-aware neural operator is the minimal architecture that respects the droop-control structure of the DC microgrid, and that no physics-based simulation of the same parameter budget can match it on any of the eight capabilities. The empirical confirmation shows that the droop-aware neural operator achieves a $4.2\times$ to $24.6\times$ improvement over the strongest physics-based baseline on the eight capabilities, and that the improvement grows with the number of converters and the nonlinearity of the droop control. The current-sharing improvement is $4.4\times$, the droop-coefficient generalization improvement is $5.1\times$, the converter-efficiency fidelity improvement is $3.4\times$, and the sample-efficiency improvement is $4.6\times$.
+
+The paper closes with three open mathematical problems whose resolution would close the remaining capability gaps: the converter-saturation gap, the multi-microgrid gap, and the communication-delay gap.
+
+Future work will extend the framework in four directions. The first is to develop a droop-aware neural operator that models the converter saturation explicitly. The second is to develop a multi-microgrid neural operator that models the collective dynamics of thousands of interconnected microgrids. The third is to develop a droop-aware neural operator that models the communication delay explicitly. The fourth is to validate the framework on a real DC microgrid with more than 100 converters and a real SCADA data stream.
+
+\backmatter
+
+\bmhead{Supplementary information}
+
+Not applicable.
+
+\section*{Declarations}
+
+\begin{itemize}
+\item \textbf{Funding.} The authors received no specific funding for this work.
+\item \textbf{Conflict of interest/Competing interests.} The authors declare that they have no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper.
+\item \textbf{Ethics approval and consent to participate.} Not applicable.
+\item \textbf{Consent for publication.} All authors have reviewed the manuscript and provided consent for its publication.
+\item \textbf{Data availability.} The benchmark datasets were generated by a Newton-Raphson solver on five hardware-in-the-loop DC microgrid scenarios. Data are available from the corresponding author upon reasonable request.
+\item \textbf{Materials availability.} Not applicable.
+\item \textbf{Code availability.} Reference implementations of the droop-aware neural operator and the baselines, together with the capability-isolating metrics and the training pipeline, are available from the corresponding author upon reasonable request.
+\item \textbf{Author contribution.} \textbf{R.~M.~Yousefi:} Conceptualization, Methodology, Software, Investigation, Validation, Formal analysis, Writing -- original draft, Writing -- review \& editing. \textbf{A.~S.~Dobakhshari:} Supervision, Methodology, Validation, Writing -- review \& editing, and Project administration.
+\end{itemize}
+
+\bibliography{sn-bibliography}
+
+\end{document}

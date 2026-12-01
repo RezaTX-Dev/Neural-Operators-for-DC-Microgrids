@@ -1,0 +1,3 @@
+# Neural Operators for DC Microgrids
+
+This static microsite accompanies the supplied manuscript **Neural Operators for DC Microgrids: Droop-Control-Aware Surrogate Learning**. Open `index.html` or serve the folder over HTTP. `code.html` is the read-only source desk; `code.py` is intentionally a zero-byte placeholder for the user to fill later. `sn-article.tex` is the attached source copied verbatim and is not compiled. The article values are author-reported and not independently reproduced. The site preserves the abstract/conclusion range and the differing aggregate Table 10 values and baseline labels without reconciling them.
